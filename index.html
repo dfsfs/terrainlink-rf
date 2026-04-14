@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="pt">
+  <head>
+  <meta charset="UTF-8">
+      <title>PST</title>
+      <link rel="stylesheet" href="style.css">
+      <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+      <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+      <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  </head>
+
+  <body>
+    <div class="panel header">
+
+      <div class="header-top">
+
+        <img src="images/rgb_ista_pt_vertical_main.png" class="logo" alt="Iscte">
+
+        <div class="header-text">
+          <h1>Perfil da Ligação</h1>
+          <p><b>UC:</b> PST<br><b>Data:</b> <span id="data"></span></p>
+          <p>Ferramenta para cálculo de perfil de elevação entre dois pontos usando Open-Elevation e OpenStreetMap</p>
+        </div>
+
+      </div>
+
+      <h3>Instruções</h3>
+      <ol>
+        <li>Introduza as coordenadas (latitude e longitude) usando vírgula como separador decimal, ou selecione os pontos diretamente no mapa.</li>
+        <li>Verifique o preview da ligação para confirmar que está conforme o pretendido.</li>
+        <li>Pressione <b>Calcular Perfil</b> para gerar o gráfico final. Pode ajustar e validar o comportamento do elipsóide de Fresnel modificando as alturas das antenas de emissão e receção (0 a 40 m) e a frequência de trabalho (1 a 20 GHz).</li>
+        <li>Faça download dos ficheiros gerados:</li>
+          <ul>
+            <li>TXT - para importar no Feixer;</li>
+            <li>CSV - para mais informações;</li>
+            <li>PDF - para anexar ao relatório.</li>
+          </ul>
+        <li>
+        Caso a ligação direta não seja viável, pode ser utilizado um introduzido um repetidor: Após gerar o perfil, ative o modo repetidor e escolha um dos método pretendido:
+        <ul>
+            <li><b>CSV</b>: importe dois perfis (Emissor → Repetidor e Repetidor → Recetor) previamente calculados. Após validação, serão gerados os ficheiros de saída em formato TXT e CSV correspondentes ao perfil combinado.</li>
+            <li><b>Mapa</b>: selecione o ponto do repetidor diretamente no mapa para visualizar um preview dividido em dois troços (Emissor → Repetidor e Repetidor → Recetor). Poderá também introduzir o ID de um ponto para localizar uma posição no mapa e facilitar a escolha de uma zona próxima para o repetidor. Após validação, gere o perfil completo e os ficheiros de apoio, como anteriormente.</li>
+        </ul>
+      </ol>
+    </div>
+
+      <!-- Inputs -->
+      <div class="panel">
+        <h2>Dados da Ligação</h2>
+        <div class="inputs">
+          <div><label>Latitude A</label><br><input id="lat1" type="number" step="0.000001" ></div>
+          <div><label>Longitude A</label><br><input id="lng1" type="number" step="0.000001" ></div>
+          <div><label>Latitude B</label><br><input id="lat2" type="number" step="0.000001" ></div>
+          <div><label>Longitude B</label><br><input id="lng2" type="number" step="0.000001" ></div>
+          <div class="reset-container">
+            <button class="btn-acao" onclick="resetPoints()">Reset</button>
+          </div>
+        </div>
+        <br>
+      </div>
+
+
+      <!-- Informações -->
+    <div class="panel" id="infoLigacao">
+      <h2>Informação da Ligação</h2>
+
+      <div class="dashboard">
+        <div class="card">
+          <span class="label">Distância</span>
+          <span id="distancia" class="value">—</span>
+        </div>
+
+        <div class="card">
+          <span class="label">Pontos da amostra</span>
+          <span id="numPontos" class="value">—</span>
+        </div>
+
+        <div class="card">
+          <span class="label">Elevação mínima</span>
+          <span id="elevMin" class="value">—</span>
+        </div>
+
+        <div class="card">
+          <span class="label">Elevação máxima</span>
+          <span id="elevMax" class="value">—</span>
+        </div>
+
+        <div class="card">
+          <span class="label">Ligação</span>
+          <span id="ligacao" class="value">—</span>
+        </div>
+
+      </div>
+    </div>
+
+      <!-- Mapa -->
+      <div class="panel">
+        <h2>Mapa</h2>
+        <div id="map"></div>
+      </div>
+
+      <!-- Gráfico -->
+      <div class="panel">
+        <h2>Perfil de Elevação</h2>
+        <div id="painelCalcularPerfil"> 
+          <button id="btnCalcularPerfil" class="btn-repetidor" onclick="calcularPerfil()">
+              Calcular Perfil
+        </div>
+        <canvas id="chart"></canvas>
+        <div class="inputs" style="display:flex; justify-content:space-between; margin-top:10px; gap:10px;">
+          <div > 
+              <label>Altura Antena Emissora (m)</label><br>
+              <input id="inputEmissora" type="number" min="0" max="40" step="1" value="0">
+          </div>
+          <div>
+              <label>Frequência (GHz)</label><br>
+              <input id="inputFreq" type="number" min="1" max="20" step="1" value="10">
+          </div>
+          <div>
+              <label>Altura Antena Receptora (m)</label><br>
+              <input id="inputReceptora" type="number" min="0" max="40" step="1" value="0">
+          </div>
+        </div>
+      </div>
+
+      <!-- Tabela -->
+      <div class="panel">
+        <nav>
+          <h2>Distância / Elevação</h2>
+          <div class="progress-bar">
+          <div id="progressFill"></div>
+          <span id="progress"></span>
+        </div>
+          <div class="table-container">
+            <table id="outputTable">
+              <thead>
+                <tr><th>ID</th><th>Distância (km)</th><th>Elevação (m)</th><th>Latitude</th><th>Longitude</th></tr>
+              </thead>
+              <tbody id="output"></tbody>
+            </table>
+          </div>
+        </nav>
+      </div>
+
+      <!-- Botões download / PDF -->
+      <div class="panel buttons">
+        <button id="btnDownloadTXT" onclick="downloadTXT()">Download TXT</button>
+        <button id="btnDownloadCSV" onclick="downloadCSV()">Download CSV</button>
+        <button onclick="window.print()">Gerar PDF</button>
+      </div>
+
+    <!-- Botão Ativar Repetidor -->
+    <div class="panel" id="painelBotaoRepetidor">
+      <button class="btn-repetidor"  onclick="mostrarOpcoesRepetidor()">
+        Adicionar Repetidor
+      </button>
+    </div>
+
+    <!-- Painel Repetidor -->
+    <div class="panel painel-repetidor" id="painelRepetidor">
+
+      <h2>Adicionar Repetidor</h2>
+
+      <!-- Escolher o modo -->
+      <div id="modoRepetidor" class="modo-repetidor">
+        <p><b>Como pretende definir o repetidor?</b></p>
+
+        <div class="modo-botoes">
+          <button class="btn-acao" onclick="selecionarModo('csv')">Combinar ficheiros CSV</button>
+          <button class="btn-acao" id="btnRepetidorMapa" onclick="selecionarModo('mapa')">Escolher no mapa</button>
+        </div>
+      </div>
+      <div id="infoRepetidorPanel" class="dashboard">
+
+          <div class="card">
+            <span class="label">Emissor → Repetidor</span>
+            <span id="distAR" class="value">—</span>
+          </div>
+
+          <div class="card">
+            <span class="label">Repetidor → Recetor</span>
+            <span id="distRB" class="value">—</span>
+          </div>
+
+          <div class="card">
+            <span class="label">Distância Total</span>
+            <span id="distTotal" class="value">—</span>
+          </div>
+
+          <div class="card">
+            <span class="label">ID Repetidor</span>
+            <span id="idR" class="value">—</span>
+          </div>
+
+          <div class="card">
+            <span class="label">Latitude Repetidor</span>
+            <span id="latR" class="value">—</span>
+          </div>
+
+          <div class="card">
+            <span class="label">Longitude Repetidor</span>
+            <span id="lngR" class="value">—</span>
+          </div>
+        </div>
+
+      <!-- Modo CSV -->
+      <div id="painelCSV" class="subpainel">
+
+        <div class="inputs inputs-upload">
+
+          <div class="input-group">
+            <label>CSV Emissor → Repetidor</label>
+            <br>
+            <input type="file" id="csv1" accept=".csv">
+          </div>
+
+          <div class="input-group">
+            <label>CSV Repetidor → Recetor</label>
+            <br>
+            <input type="file" id="csv2" accept=".csv">
+          </div>
+
+        </div>
+
+        <div class="panel-buttons">
+          <button onclick="processarCSV()">Combinar CSV</button>
+          <button id="btnDownloadTXT2" disabled onclick="downloadTXTRepetidor()">Download TXT</button>
+          <button id="btnDownloadCSV2" disabled onclick="downloadCSVRepetidor()">Download CSV</button>
+        </div>
+
+      </div>
+
+      <!-- Modo Mapa -->
+      <div id="painelMapa" class="subpainel">
+
+      <!-- INPUT DO ID -->
+      <div class="inputs">
+        <div class="input-group-inline">
+          <label>Selecionar ponto de referência (ID)</label>
+          <input id="inputId" type="number" min="1" placeholder="Ex: 5">
+        </div>
+        <button class="btnLocalizar" onclick="localizarNoMapa()">
+          Localizar no mapa
+        </button>
+      </div>
+      <div class="panel">
+            <div id="mapRepetidor"></div>
+      </div>
+      <!-- Gráfico -->
+      <div class="panel">
+        <h2>Perfil de Elevação</h2>
+        <div id="painelCalcularPerfil"> 
+          <button id="btnCalcularPerfilR" class="btn-repetidor" onclick="calcularPerfilR()">
+              Calcular Perfil
+        </div>
+        <canvas id="chartPreview"></canvas>
+        <div class="inputs" style="display:flex; justify-content:space-between; margin-top:10px; gap:10px;">
+          <div > 
+              <label>Altura Antena Emissora (m)</label><br>
+              <input id="inputEmissoraR" type="number" min="0" max="40" step="1" value="0">
+          </div>
+          <div>
+              <label>Altura Repetidor (m)</label><br>
+              <input id="inputRepetidor" type="number" min="0" max="40" step="1" value="0">
+          </div>
+          <div>
+              <label>Frequência (GHz)</label><br>
+              <input id="inputFreqR" type="number" min="1" max="20" step="1" value="10">
+          </div>
+          <div>
+              <label>Altura Antena Receptora (m)</label><br>
+              <input id="inputReceptoraR" type="number" min="0" max="40" step="1" value="0">
+          </div>
+        </div>
+      </div>
+      <!-- Tabela -->
+      <div class="panel">
+        <nav>
+          <h2>Distância / Elevação</h2>
+          <div class="progress-barR">
+          <div id="progressFillR"></div>
+          <span id="progressR"></span>
+        </div>
+          <div class="table-container">
+            <table id="outputTableR">
+              <thead>
+                <tr><th>ID</th><th>Distância (km)</th><th>Elevação (m)</th><th>Latitude</th><th>Longitude</th><th>Repetidor?</th></tr>
+              </thead>
+              <tbody id="outputR"></tbody>
+            </table>
+          </div>
+        </nav>
+      </div>
+
+      <!-- Botões download / PDF -->
+      <div class="panel buttons">
+        <button id="btnDownloadTXTR" onclick="downloadTXTR()">Download TXT</button>
+        <button id="btnDownloadCSVR" onclick="downloadCSVR()">Download CSV</button>
+        <button onclick="window.print()">Gerar PDF</button>
+      </div>
+
+    </div>
+    <script src="script.js"></script>
+  </body>
+</html>  
+
